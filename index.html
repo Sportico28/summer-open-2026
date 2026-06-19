@@ -517,6 +517,16 @@ const SEED_DEELN={"h_p100": {"A": {"1": {"naam1": "Bram De Loore", "naam2": "Chr
 function addMins(t,m){const[h,mi]=t.split(':').map(Number),tot=h*60+mi+m;return`${String(Math.floor(tot/60)).padStart(2,'0')}:${String(tot%60).padStart(2,'0')}`;}
 function escHtml(s){return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 function teamName(cat,poule,key){if(!key)return null;return(S.teams&&S.teams[cat]&&poule&&S.teams[cat][poule]&&S.teams[cat][poule][key])||key;}
+// Lost "Winnaar QF1"/"Winnaar SF1" op naar de echte winnaar zodra die match gespeeld is (recursief door de keten).
+function resolveSide(cat,desc,depth){
+  depth=depth||0;if(depth>6||!desc)return desc;
+  const m=/^Winnaar\s+(.+)$/.exec(desc);if(!m)return desc;
+  const ref=(S.matches||[]).find(x=>x&&x.cat===cat&&x.phase!=='poule'&&x.label===m[1]);
+  if(!ref)return desc;
+  const played=ref.locked&&ref.s1!==null&&ref.s2!==null;
+  if(!played)return desc;
+  return resolveSide(cat,(+ref.s1>+ref.s2?ref.t1_desc:ref.t2_desc),depth+1);
+}
 function getPouleKey(cat,poule){return cat+'_'+poule;}
 function getEindrKey(cat,phase){return cat+'_'+phase;}
 function phaseLabel(ph){return{poule:'Pouleduel',QF:'1/4 Finale',SF:'1/2 Finale',F:'Finale'}[ph]||ph;}
@@ -705,8 +715,8 @@ function renderDag(){
     const blocks=cms.map(m=>{
       const cat=CATS[m.cat]||{};
       const isEdr=m.phase!=='poule';
-      const t1n=isEdr?(m.t1?teamName(m.cat,null,m.t1):(m.t1_desc||'TBD')):(teamName(m.cat,m.poule,m.t1)||'?');
-      const t2n=isEdr?(m.t2?teamName(m.cat,null,m.t2):(m.t2_desc||'TBD')):(teamName(m.cat,m.poule,m.t2)||'?');
+      const t1n=isEdr?(m.t1?teamName(m.cat,null,m.t1):(resolveSide(m.cat,m.t1_desc)||'TBD')):(teamName(m.cat,m.poule,m.t1)||'?');
+      const t2n=isEdr?(m.t2?teamName(m.cat,null,m.t2):(resolveSide(m.cat,m.t2_desc)||'TBD')):(teamName(m.cat,m.poule,m.t2)||'?');
       const played=m.locked&&m.s1!==null&&m.s2!==null;
       const t1won=played&&+m.s1>+m.s2,t2won=played&&+m.s2>+m.s1;
       const badge=isEdr?`${cat.short} · ${shortPhaseLabel(m.phase)}`:`${cat.short} ${m.poule}`;
@@ -729,8 +739,8 @@ function openDetail(id){
   detailMatchId=id;
   const cat=CATS[m.cat]||{};
   const isEdr=m.phase!=='poule';
-  const t1n=isEdr?(m.t1?teamName(m.cat,null,m.t1):(m.t1_desc||'TBD')):(teamName(m.cat,m.poule,m.t1)||'?');
-  const t2n=isEdr?(m.t2?teamName(m.cat,null,m.t2):(m.t2_desc||'TBD')):(teamName(m.cat,m.poule,m.t2)||'?');
+  const t1n=isEdr?(m.t1?teamName(m.cat,null,m.t1):(resolveSide(m.cat,m.t1_desc)||'TBD')):(teamName(m.cat,m.poule,m.t1)||'?');
+  const t2n=isEdr?(m.t2?teamName(m.cat,null,m.t2):(resolveSide(m.cat,m.t2_desc)||'TBD')):(teamName(m.cat,m.poule,m.t2)||'?');
   const played=m.locked&&m.s1!==null&&m.s2!==null;
   const t1won=played&&+m.s1>+m.s2,t2won=played&&+m.s2>+m.s1;
   const badge=isEdr?(m.label||cat.short):`${cat.short} - Poule ${m.poule}`;
@@ -767,8 +777,8 @@ function renderStanden(){
       const phMs=em.filter(m=>m.phase===ph);if(!phMs.length)return;
       html+=`<div class="bracket-round"><div class="bracket-lbl">${{QF:'Kwartfinales',SF:'Halve Finales',F:'Finale'}[ph]}</div>`;
       phMs.forEach(m=>{
-        const t1n=m.t1?teamName(m.cat,null,m.t1):(m.t1_desc||'TBD');
-        const t2n=m.t2?teamName(m.cat,null,m.t2):(m.t2_desc||'TBD');
+        const t1n=m.t1?teamName(m.cat,null,m.t1):(resolveSide(m.cat,m.t1_desc)||'TBD');
+        const t2n=m.t2?teamName(m.cat,null,m.t2):(resolveSide(m.cat,m.t2_desc)||'TBD');
         const played=m.locked&&m.s1!==null;const t1won=played&&+m.s1>+m.s2,t2won=played&&+m.s2>+m.s1;
         html+=`<div class="bracket-match"><div class="bm-left"><div class="bm-team ${!m.t1?'tbd':t1won?'won':''}">${escHtml(t1n)}${m.time?` <span class="bm-badge">${m.time}</span>`:''}</div><div class="bm-vs">vs</div><div class="bm-team ${!m.t2?'tbd':t2won?'won':''}">${escHtml(t2n)}</div></div>${played?`<div class="bm-score">✓</div>`:`<div class="bm-score" style="color:var(--border)">-</div>`}</div>`;
       });
@@ -819,8 +829,8 @@ function calcStandings(cat,poule){
 }
 function renderMatchCard(m){
   const cat=CATS[m.cat]||{};const isEdr=m.phase!=='poule';
-  const t1n=isEdr?(m.t1?teamName(m.cat,null,m.t1):(m.t1_desc||'TBD')):(teamName(m.cat,m.poule,m.t1)||'?');
-  const t2n=isEdr?(m.t2?teamName(m.cat,null,m.t2):(m.t2_desc||'TBD')):(teamName(m.cat,m.poule,m.t2)||'?');
+  const t1n=isEdr?(m.t1?teamName(m.cat,null,m.t1):(resolveSide(m.cat,m.t1_desc)||'TBD')):(teamName(m.cat,m.poule,m.t1)||'?');
+  const t2n=isEdr?(m.t2?teamName(m.cat,null,m.t2):(resolveSide(m.cat,m.t2_desc)||'TBD')):(teamName(m.cat,m.poule,m.t2)||'?');
   const played=m.locked&&m.s1!==null&&m.s2!==null;const t1won=played&&+m.s1>+m.s2,t2won=played&&+m.s2>+m.s1;
   const courtTxt=m.court?`Veld ${m.court}`:'';const badgeTxt=isEdr?(m.label||phaseLabel(m.phase)):`Poule ${m.poule}`;
   return`<div class="match-card ${played?'played':''} ${isEdr?'eindronde':''}" onclick="openDetail('${m.id}')"><div class="mc-top"><div class="mc-meta">${courtTxt}</div><div class="mc-badge ${isEdr?'gold':''}">${cat.short||''} &middot; ${badgeTxt}</div></div><div class="mc-teams"><div class="mc-team ${t1won?'won':''} ${!m.t1&&isEdr?'tbd':''}">${escHtml(t1n)}</div>${played?`<div class="mc-score">✓</div>`:`<div class="mc-vs">vs</div>`}<div class="mc-team right ${t2won?'won':''} ${!m.t2&&isEdr?'tbd':''}">${escHtml(t2n)}</div></div></div>`;
@@ -861,8 +871,8 @@ function renderAdminList(){
   ms.forEach(m=>{
     if(m.day!==lastDay){html+=`<div class="sec-title">${DAYS.find(d=>d.key===m.day)?.full||m.day}</div>`;lastDay=m.day;}
     const cat=CATS[m.cat]||{};
-    const t1n=m.phase==='poule'?(teamName(m.cat,m.poule,m.t1)||'?'):(m.t1_desc||m.t1||'TBD');
-    const t2n=m.phase==='poule'?(teamName(m.cat,m.poule,m.t2)||'?'):(m.t2_desc||m.t2||'TBD');
+    const t1n=m.phase==='poule'?(teamName(m.cat,m.poule,m.t1)||'?'):(resolveSide(m.cat,m.t1_desc)||m.t1||'TBD');
+    const t2n=m.phase==='poule'?(teamName(m.cat,m.poule,m.t2)||'?'):(resolveSide(m.cat,m.t2_desc)||m.t2||'TBD');
     const scoreStr=(m.locked&&m.s1!==null&&m.s2!==null)?('✓ '+escHtml(+m.s1>+m.s2?t1n:t2n)):'-';
     html+=`<div class="admin-match"><div class="am-info"><div class="am-title">${escHtml(t1n)} vs ${escHtml(t2n)}</div><div class="am-sub">${cat.short} &middot; ${m.phase==='poule'?'Poule '+m.poule:(m.label||m.phase)} &middot; ${m.time||'?'} &middot; V${m.court||'?'} &middot; ${scoreStr} ${m.locked?'🔒':'✏️'}</div></div><div class="am-btns"><button class="btn-edit" onclick="openEdit('${m.id}')">Bewerk</button>${m.locked?`<button class="btn-lock" style="background:var(--border);color:var(--white)" onclick="toggleLock('${m.id}')">🔓</button>`:`<button class="btn-lock" onclick="toggleLock('${m.id}')">🔒</button>`}</div></div>`;
   });
@@ -955,8 +965,8 @@ function openEdit(id){
   document.getElementById('edit-court').value=m.court||'';
   document.getElementById('edit-t1name').value=t1n;
   document.getElementById('edit-t2name').value=t2n;
-  document.getElementById('win-1lbl').textContent=t1n||'Team 1';
-  document.getElementById('win-2lbl').textContent=t2n||'Team 2';
+  document.getElementById('win-1lbl').textContent=(m.phase==='poule'?t1n:resolveSide(m.cat,t1n))||'Team 1';
+  document.getElementById('win-2lbl').textContent=(m.phase==='poule'?t2n:resolveSide(m.cat,t2n))||'Team 2';
   editWinner=(m.locked&&m.s1!==null&&m.s2!==null)?(+m.s1>+m.s2?'1':'2'):null;
   pickWinner(editWinner);
   document.getElementById('modal-bg').style.display='flex';
