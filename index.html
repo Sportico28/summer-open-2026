@@ -762,7 +762,8 @@ function renderStanden(){
   const em=S.matches.filter(m=>m.cat===currentCat&&m.phase!=='poule').sort((a,b)=>({QF:0,SF:1,F:2}[a.phase]||99)-({QF:0,SF:1,F:2}[b.phase]||99));
   if(em.length){
     html+=`<div class="bracket-wrap"><div class="bracket-title">Eindrondes - ${DAYS.find(d=>d.key===cat.day_final)?.full||''}</div>`;
-    (cat.bracket==='QF'?['QF','SF','F']:['SF','F']).forEach(ph=>{
+    // Toon elke ronde die effectief matches heeft (zo verschijnt bv. de HP700-kwartfinale ook).
+    ['QF','SF','F'].forEach(ph=>{
       const phMs=em.filter(m=>m.phase===ph);if(!phMs.length)return;
       html+=`<div class="bracket-round"><div class="bracket-lbl">${{QF:'Kwartfinales',SF:'Halve Finales',F:'Finale'}[ph]}</div>`;
       phMs.forEach(m=>{
